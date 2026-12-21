@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suacter Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#151a24;font:14px system-ui,sans-serif}.top{background:#111827;color:white;padding:18px 24px;display:flex;justify-content:space-between;align-items:center}.top b{font-size:20px;color:#77aaff}.wrap{max-width:1100px;margin:24px auto;padding:0 16px}.box{background:white;border:1px solid #e4e8ef;border-radius:14px;padding:20px;margin-bottom:18px}input{padding:11px;border:1px solid #dce1e9;border-radius:8px;width:100%;margin:6px 0 12px}button{background:#1769e0;color:white;border:0;border-radius:8px;padding:9px 13px;cursor:pointer}button.alt{background:#e9edf4;color:#202938}button.danger{background:#c73545}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px;border-bottom:1px solid #edf0f4;vertical-align:top}th{color:#697386;font-size:12px}.muted{color:#778091}.error{color:#c73545;white-space:pre-wrap}.scroll{overflow:auto}@media(max-width:650px){th,td{padding:8px;font-size:12px}}
+</style></head><body>
+<header class="top"><b>Suacter / Admin</b><button id="logout" class="alt" style="display:none">ログアウト</button></header>
+<main class="wrap"><section id="login" class="box"><h2>管理者ログイン</h2><input id="email" type="email" placeholder="メールアドレス"><input id="password" type="password" placeholder="パスワード"><button id="signin">ログイン</button><div id="loginError" class="error"></div></section>
+<section id="dashboard" style="display:none"><div class="box"><h2>ユーザー管理</h2><p class="muted">アカウントの利用状態を切り替えます。</p><div id="users" class="scroll">読み込み中...</div></div>
+<div class="box"><h2>最近のメッセージ</h2><p class="muted">直近100件を表示します。削除は論理削除です。</p><div id="messages" class="scroll">読み込み中...</div></div></section></main>
+<script>
+const SUPABASE_URL="https://hxrtpftlklgwesvanlpk.supabase.co",SUPABASE_ANON_KEY="sb_publishable_b1tG9o1bXMzZBXGHBJZhZA_Ak-KYmnZ";
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY),$=id=>document.getElementById(id);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("signin").onclick=async()=>{const {data,error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("loginError").textContent=error.message;return;}await init()};
+$("logout").onclick=async()=>{await sb.auth.signOut();location.reload()};
+async function init(){
+ const {data:{user}}=await sb.auth.getUser();if(!user)return;
+ const {data:admin,error}=await sb.from("suacter_admins").select("user_id").eq("user_id",user.id).maybeSingle();
+ if(error||!admin){$("loginError").textContent="このアカウントに管理者権限がありません。";await sb.auth.signOut();return;}
+ $("login").style.display="none";$("dashboard").style.display="block";$("logout").style.display="block";await loadUsers();await loadMessages();
+}
+async function loadUsers(){
+ const {data,error}=await sb.rpc("suacter_admin_list_users");if(error){$("users").textContent=error.message;return;}
+ let h='<table><tr><th>ユーザー名</th><th>メール</th><th>状態</th><th>登録日</th><th>操作</th></tr>';
+ for(const u of data||[])h+=`<tr><td>${esc(u.username)}</td><td>${esc(u.email)}</td><td>${esc(u.status)}</td><td>${new Date(u.created_at).toLocaleString("ja-JP")}</td><td><button class="${u.status==="active"?"danger":"alt"}" onclick="changeStatus('${u.user_id}','${u.status==="active"?"suspended":"active"}')">${u.status==="active"?"利用停止":"停止解除"}</button></td></tr>`;
+ $("users").innerHTML=h+'</table>';
+}
+async function changeStatus(id,status){if(!confirm(status==="suspended"?"このユーザーを利用停止にしますか？":"利用停止を解除しますか？"))return;const {error}=await sb.rpc("suacter_admin_set_status",{p_user_id:id,p_status:status});if(error)alert(error.message);else loadUsers();}
+async function loadMessages(){
+ const {data,error}=await sb.rpc("suacter_admin_list_recent_messages");if(error){$("messages").textContent=error.message;return;}
+ let h='<table><tr><th>送信者</th><th>内容</th><th>日時</th><th>操作</th></tr>';
+ for(const m of data||[])h+=`<tr><td>${esc(m.sender_name)}</td><td>${esc(m.body)}</td><td>${new Date(m.created_at).toLocaleString("ja-JP")}</td><td><button class="danger" onclick="removeMessage('${m.message_id}')">削除</button></td></tr>`;
+ $("messages").innerHTML=h+'</table>';
+}
+async function removeMessage(id){if(!confirm("このメッセージを削除しますか？"))return;const {error}=await sb.rpc("suacter_admin_delete_message",{p_message_id:id});if(error)alert(error.message);else loadMessages();}
+sb.auth.getSession().then(({data})=>{if(data.session)init()});
+</script></body></html>
