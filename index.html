@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1769e0"><title>Suacter | Chat</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--blue:#1769e0;--blue2:#eaf2ff;--ink:#141820;--muted:#778091;--line:#e6e9ef;--bg:#f5f7fb;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--blue);color:white;font-weight:650}button.secondary{background:#eef1f6;color:#273142}button:disabled{opacity:.5;cursor:not-allowed}
+.top{height:64px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 22px}
+.brand{font-size:22px;font-weight:850;letter-spacing:-.7px;color:var(--blue)}.brand span{color:#151922}
+.shell{max-width:1240px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:330px 1fr;gap:16px;height:calc(100vh - 108px);min-height:480px}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:0}.side{display:flex;flex-direction:column}.sidehead{padding:18px;border-bottom:1px solid var(--line)}.sidehead h2{margin:0 0 12px;font-size:18px}
+.search{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;outline:none}.search:focus,input:focus,textarea:focus{border-color:var(--blue)}
+.list{overflow:auto}.chatrow{padding:13px 16px;border-bottom:1px solid #f0f1f4;cursor:pointer}.chatrow:hover,.chatrow.active{background:var(--blue2)}.chatrow b{display:block}.chatrow small{color:var(--muted)}
+.chat{display:flex;flex-direction:column}.chathead{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.chathead h2{margin:0;font-size:17px}.messages{flex:1;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(#fff,#fbfcff)}
+.msg{max-width:min(76%,620px);align-self:flex-start;background:#edf0f5;padding:10px 13px;border-radius:14px 14px 14px 4px;overflow-wrap:anywhere}.msg.mine{align-self:flex-end;background:var(--blue);color:white;border-radius:14px 14px 4px 14px}.msg small{display:block;font-size:11px;opacity:.65;margin-top:4px}
+.composer{padding:14px;border-top:1px solid var(--line);display:flex;gap:10px}.composer input{flex:1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:11px;outline:none}
+.empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--muted);padding:30px}.authwrap{max-width:430px;margin:8vh auto;padding:18px}.authbox{background:white;border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 12px 35px #17233b0a}.authbox h1{margin:0 0 6px}.field{display:block;margin:14px 0 5px;font-weight:650}.authbox input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px}.authbox button{width:100%;margin-top:14px}.muted{color:var(--muted);font-size:13px}.error{color:#c52836;white-space:pre-wrap;margin-top:12px}.hidden{display:none!important}.toolbar{display:flex;gap:8px}.userpill{font-size:13px;color:var(--muted)}
+@media(max-width:760px){.shell{display:flex;flex-direction:column;height:calc(100vh - 80px);margin:8px auto}.side{height:42%;min-height:180px}.chat{flex:1}.top{padding:0 14px}.messages{padding:14px}.msg{max-width:88%}.chathead{padding:12px}}
+</style></head>
+<body>
+<header class="top"><div class="brand">Sua<span>cter</span></div><div class="toolbar"><span id="who" class="userpill"></span><button id="logout" class="secondary hidden">ログアウト</button></div></header>
+<section id="auth" class="authwrap"><div class="authbox"><h1>Suacter</h1><p class="muted">つながる、話せる。あなたのチャット。</p>
+<label class="field" for="email">メールアドレス</label><input id="email" type="email" autocomplete="email" placeholder="name@example.com">
+<label class="field" for="password">パスワード</label><input id="password" type="password" autocomplete="current-password" placeholder="8文字以上">
+<label class="field" for="username">ユーザー名（新規登録時）</label><input id="username" maxlength="32" placeholder="表示名">
+<button id="signin">ログイン</button><button id="signup" class="secondary">新規登録</button><div id="authError" class="error"></div><p class="muted">新規登録後、確認メールが届く設定の場合はメール内のリンクを開いてください。</p></div></section>
+<main id="app" class="shell hidden">
+<aside class="panel side"><div class="sidehead"><h2>チャット</h2><input id="userSearch" class="search" placeholder="ユーザー名で検索"><div class="muted" style="margin-top:7px">検索結果からユーザーを選ぶと会話を開始します。</div></div><div id="chatList" class="list"></div></aside>
+<section class="panel chat"><div class="chathead"><h2 id="chatTitle">会話を選択してください</h2><span id="chatSub" class="muted"></span></div><div id="messages" class="messages"><div class="empty">左側からユーザーを検索して<br>チャットを始めましょう。</div></div><form id="composer" class="composer"><input id="messageInput" maxlength="4000" placeholder="メッセージを入力..." autocomplete="off" disabled><button id="send" disabled>送信</button></form></section>
+</main>
+<script>
+const SUPABASE_URL = "https://hxrtpftlklgwesvanlpk.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_b1tG9o1bXMzZBXGHBJZhZA_Ak-KYmnZ";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let me=null, currentChat=null, channel=null, profile=null;
+const $=id=>document.getElementById(id);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function err(e){return e?.message||String(e);}
+async function showSession(session){
+  me=session?.user||null;
+  $("auth").classList.toggle("hidden",!!me);$("app").classList.toggle("hidden",!me);$("logout").classList.toggle("hidden",!me);
+  if(!me){$("who").textContent="";return;}
+  const {data,error}=await sb.from("suacter_profiles").select("*").eq("user_id",me.id).single();
+  if(error) throw error; profile=data;$("who").textContent="@"+profile.username;
+  await loadChats();
+}
+$("signin").onclick=async()=>{ $("authError").textContent="";const {data,error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("authError").textContent=err(error);return;}try{await showSession(data.session)}catch(e){$("authError").textContent=err(e)} };
+$("signup").onclick=async()=>{ $("authError").textContent="";const username=$("username").value.trim();if(username.length<2){$("authError").textContent="ユーザー名は2文字以上で入力してください";return;}const {data,error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{data:{username}}});if(error){$("authError").textContent=err(error);return;}if(data.session){try{await showSession(data.session)}catch(e){$("authError").textContent=err(e)}}else $("authError").textContent="登録しました。確認メールが届いている場合は認証後にログインしてください。"; };
+$("logout").onclick=async()=>{if(channel)await sb.removeChannel(channel);await sb.auth.signOut();currentChat=null;showSession(null)};
+async function loadChats(){
+ const {data:members,error}=await sb.from("suacter_chat_members").select("chat_id").eq("user_id",me.id);if(error)throw error;
+ const ids=(members||[]).map(x=>x.chat_id);$("chatList").innerHTML="";
+ if(!ids.length){$("chatList").innerHTML='<div class="empty">まだチャットはありません。<br>上の検索から相手を探してください。</div>';return;}
+ const {data:chats,error:e}=await sb.from("suacter_chats").select("id,chat_type,title,updated_at").in("id",ids).order("updated_at",{ascending:false});if(e)throw e;
+ for(const c of chats||[]){
+   const {data:ms}=await sb.from("suacter_chat_members").select("user_id").eq("chat_id",c.id);
+   const other=(ms||[]).map(x=>x.user_id).filter(x=>x!==me.id);
+   let label=c.title||"ダイレクトチャット";
+   if(c.chat_type==="direct"&&other[0]){const {data:p}=await sb.from("suacter_profiles").select("username").eq("user_id",other[0]).maybeSingle();label=p?.username||label;}
+   const el=document.createElement("div");el.className="chatrow"+(currentChat?.id===c.id?" active":"");el.innerHTML=`<b>${esc(label)}</b><small>${c.chat_type==="group"?"グループ":"ダイレクトメッセージ"}</small>`;el.onclick=()=>openChat(c,label);$("chatList").appendChild(el);
+ }
+}
+$("userSearch").oninput=async()=>{
+ const q=$("userSearch").value.trim();if(q.length<2)return;
+ const {data,error}=await sb.from("suacter_profiles").select("user_id,username").ilike("username","%"+q+"%").neq("user_id",me.id).eq("status","active").limit(12);
+ if(error){$("chatList").innerHTML=`<div class="empty">${esc(err(error))}</div>`;return;}
+ $("chatList").innerHTML="";
+ for(const p of data||[]){const el=document.createElement("div");el.className="chatrow";el.innerHTML=`<b>${esc(p.username)}</b><small>クリックしてチャットを開始</small>`;el.onclick=async()=>{try{const {data:id,error}=await sb.rpc("suacter_create_direct_chat",{p_other_user:p.user_id});if(error)throw error;await loadChats();const {data:c,error:ce}=await sb.from("suacter_chats").select("*").eq("id",id).single();if(ce)throw ce;await openChat(c,p.username)}catch(e){alert(err(e))}};$("chatList").appendChild(el);}
+ if(!data?.length)$("chatList").innerHTML='<div class="empty">該当するユーザーがいません。</div>';
+};
+async function openChat(c,label){
+ currentChat=c;$("chatTitle").textContent=label;$("chatSub").textContent="";$("messageInput").disabled=false;$("send").disabled=false;
+ if(channel)await sb.removeChannel(channel);
+ await loadMessages();
+ channel=sb.channel("suacter-chat-"+c.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"suacter_messages",filter:"chat_id=eq."+c.id},payload=>{if(payload.new.sender_id!==me.id)renderMessage(payload.new);}).subscribe();
+ await sb.from("suacter_chat_members").update({last_read_at:new Date().toISOString()}).eq("chat_id",c.id).eq("user_id",me.id);
+}
+async function loadMessages(){
+ const {data,error}=await sb.from("suacter_messages").select("id,chat_id,sender_id,body,created_at,deleted_at").eq("chat_id",currentChat.id).order("created_at",{ascending:true}).limit(300);
+ if(error){$("messages").innerHTML=`<div class="empty">${esc(err(error))}</div>`;return;}
+ $("messages").innerHTML="";for(const m of data||[])renderMessage(m,false);$("messages").scrollTop=$("messages").scrollHeight;
+}
+function renderMessage(m,scroll=true){
+ if(document.querySelector(`[data-mid="${m.id}"]`))return;
+ const el=document.createElement("div");el.className="msg"+(m.sender_id===me.id?" mine":"");el.dataset.mid=m.id;
+ const time=new Date(m.created_at).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
+ el.innerHTML=`${esc(m.deleted_at?"[削除済み]":m.body).replace(/\n/g,"<br>")}<small>${time}</small>`;$("messages").appendChild(el);if(scroll)$("messages").scrollTop=$("messages").scrollHeight;
+}
+$("composer").onsubmit=async e=>{e.preventDefault();const body=$("messageInput").value.trim();if(!body||!currentChat)return;$("send").disabled=true;const {data,error}=await sb.from("suacter_messages").insert({chat_id:currentChat.id,sender_id:me.id,body}).select().single();$("send").disabled=false;if(error){alert(err(error));return;}$("messageInput").value="";renderMessage(data);};
+sb.auth.getSession().then(({data})=>showSession(data.session).catch(e=>{$("authError").textContent=err(e)}));
+sb.auth.onAuthStateChange((_event,session)=>{if(!session){me=null;$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden")}});
+</script></body></html>
